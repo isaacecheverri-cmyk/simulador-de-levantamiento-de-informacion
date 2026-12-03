@@ -33,6 +33,7 @@
   <label class="drop" id="drop" tabindex="0" role="button">Arrastra tu archivo aquí o presiona Enter para elegirlo
    <input type="file" id="file" accept=".xlsx,.xls,.csv,.tsv,.json"></label>
   <p class="priv"><b>Privacidad:</b> tu archivo no sale de tu computador: se procesa en este navegador y no se envía a ningún servidor.</p>
+  <p id="leyendo" class="mut" role="status" hidden></p>
   <div id="err" class="err" role="alert" hidden></div>
  </section>
  <section id="s2" class="card" hidden aria-labelledby="t2"></section>
@@ -42,7 +43,7 @@
   <div id="q"></div>
   <div id="fb" role="status"></div>
   <div class="row"><button type="button" id="btn">Comprobar</button><button type="button" class="sec" id="oir">Escuchar la pregunta</button></div>
-  <p class="mut" id="atajos">Atajos: letras A–D para elegir, V o F en verdadero/falso, Enter para comprobar y continuar.</p>
+  <p class="mut" id="atajos">Atajos: letras A–D para elegir la opción, Enter para comprobar y continuar.</p>
  </section>
  <section id="s4" class="card" hidden aria-labelledby="t4"></section>
 </main>

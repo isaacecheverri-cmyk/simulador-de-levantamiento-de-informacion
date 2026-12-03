@@ -21,10 +21,7 @@ function aplicarPrefs(){
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{prefs[b.dataset.p]=!prefs[b.dataset.p];aplicarPrefs();if(b.dataset.p=='voz'&&prefs.voz)hablar('Lectura en voz alta activada')});
 document.querySelectorAll('[data-tam]').forEach(b=>b.onclick=()=>{prefs.tam=Math.max(-1,Math.min(4,prefs.tam+Number(b.dataset.tam)));aplicarPrefs()});
 function hablar(t){if(!('speechSynthesis' in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='es-CO';speechSynthesis.speak(u)}
-const textoVoz=q=>[q.ctx,q.texto.replace('______','espacio en blanco'),
- ...(q.tipo=='mc'?q.opts.map((o,j)=>`Opción ${'ABCD'[j]}: ${o}`):[]),
- ...(q.tipo=='match'?[...q.pares.map(p=>p[0]),'Opciones: '+q.opts.join(', ')]:[]),
- ...(q.tipo=='tf'?['Responde verdadero o falso']:[])].join('. ');
+const textoVoz=q=>[q.ctx,...(q.items||[]).map((x,k)=>`Afirmación ${k+1}: ${x}`),...(q.rel?['Afirmación: '+q.rel[0],'Porque','Razón: '+q.rel[1]]:[]),q.texto,...q.opts.map((o,j)=>`Opción ${'ABCD'[j]}: ${o}`)].join('. ');
 
 /* ---------- Pantalla 1 → 2: carga e informe ---------- */
 async function cargar(fn){
@@ -32,23 +29,25 @@ async function cargar(fn){
  if(!nom){error('Escribe tu nombre antes de cargar el archivo.');$('#nombre').focus();return}
  S.nombre=nom;error('');
  try{
-  S.T=await fn();S.P=Analizador.perfilar(S.T);S.meta={archivo:S.T.nombre,tema:S.P.tema};
+  const L=$('#leyendo');L.hidden=false;L.textContent='Leyendo el archivo…';
+  S.T=await fn(t=>{L.textContent=t});L.hidden=true;S.P=Analizador.perfilar(S.T);S.meta={archivo:S.T.nombre,tema:S.P.tema};
   pintaInforme();show(2);
- }catch(e){error(e.message||'No se pudo leer el archivo.')}
+ }catch(e){$('#leyendo').hidden=true;error(e.message||'No se pudo leer el archivo.')}
 }
+function elegirHoja(k){const h=S.T.hojas[k];Object.assign(S.T,{head:h.head,data:h.data,hoja:k});S.P=Analizador.perfilar(S.T);S.meta={archivo:S.T.nombre,tema:S.P.tema};pintaInforme();$('#hoja').focus()}
 function pintaInforme(){
- const P=S.P,T=S.T,cat=P.cols.find(c=>c.rol=='cat');
- let h=`<h2 id="t2">Informe ejecutivo</h2><p class="mut">Archivo: <b>${esc(T.nombre)}</b></p>
+ const P=S.P,T=S.T,cat=P.cols.find(c=>c.rol=='cat'),k=r=>P.cols.filter(c=>c.rol==r).length;
+ const estructura=[[k('num'),'numéricas'],[k('date'),'de fecha'],[k('cat'),'categóricas'],[k('id')+k('text'),'de texto o identificación']].filter(x=>x[0]).map(x=>`${x[0]} ${x[1]}`).join(', ');
+ const hojas=T.hojas&&T.hojas.length>1?`<p class="mut"><label for="hoja">Hoja analizada:</label> <select id="hoja">${T.hojas.map((h,i)=>`<option value="${i}"${i==T.hoja?' selected':''}>${esc(h.nombre)} (${h.data.length} registros)</option>`).join('')}</select></p>`:'';
+ let h=`<h2 id="t2">Informe ejecutivo</h2><p class="mut">Archivo: <b>${esc(T.nombre)}</b></p>${hojas}
  <div class="kpis"><div><b>${P.n}</b>registros</div><div><b>${P.cols.length}</b>variables</div><div><b>${P.dups}</b>duplicados</div><div><b>${P.cols.filter(c=>c.vacios).length}</b>columnas con vacíos</div></div>
  <p><b>Contexto temático detectado:</b> ${esc(P.tema)} <span class="mut">(estimado por palabras clave)</span></p>
  <p><b>Entidad principal:</b> ${P.entidad?'«'+esc(P.entidad.nombre)+'»':'no se encontró una columna identificadora'}</p>
- ${T.avisos.map(a=>`<p class="warn"><b>Aviso:</b> ${esc(a)}</p>`).join('')}
- <h3>Variables</h3><div class="tw"><table><caption class="vh">Variables detectadas en el archivo</caption><tr><th scope="col">Columna</th><th scope="col">Tipo</th><th scope="col">Distintos</th><th scope="col">Vacíos</th><th scope="col">Detalle</th></tr>
- ${P.cols.map(c=>`<tr><th scope="row">${esc(c.nombre)}</th><td>${c.tipo}</td><td>${c.uniq}</td><td>${c.vacios}</td><td>${esc(c.detalle)}</td></tr>`).join('')}</table></div>
+ <p><b>Estructura de los datos:</b> ${P.cols.length} variables${estructura?': '+estructura:''}.</p>
  <h3>Hallazgos clave</h3><ul>${P.hall.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
  if(cat)h+=`<h3>Distribución de «${esc(cat.nombre)}»</h3>`+cat.top.slice(0,6).map(t=>`<div class="bar" role="img" aria-label="${esc(t[0])}: ${t[1]} registros"><span aria-hidden="true">${esc(t[0])}</span><i style="width:${t[1]/cat.top[0][1]*60}%"></i><em aria-hidden="true">${t[1]}</em></div>`).join('');
  h+=`<div class="row"><button type="button" id="go">Iniciar la prueba</button><button type="button" class="sec" id="otro">Cargar otro archivo</button></div>`;
- $('#s2').innerHTML=h;$('#go').onclick=iniciar;$('#otro').onclick=()=>show(1)}
+ $('#s2').innerHTML=h;$('#go').onclick=iniciar;$('#otro').onclick=()=>show(1);const sel=$('#hoja');if(sel)sel.onchange=()=>elegirHoja(+sel.value)}
 
 /* ---------- Pantalla 3: prueba ---------- */
 function iniciar(){S.qs=Motor.generar(S.P);S.i=0;S.res=[];guardarProgreso();show(3);pintaPregunta()}
@@ -58,20 +57,14 @@ function pintaPregunta(){
  const pr=Math.round(S.i/S.qs.length*100);$('#prog').style.width=pr+'%';$('#prog').parentNode.setAttribute('aria-valuenow',pr);
  $('#fb').innerHTML='';$('#btn').textContent='Comprobar';
  let h=`<div class="meta">Pregunta ${S.i+1} de ${S.qs.length} · <b>${q.comp}</b> · ${NOMBRES[q.tipo]}</div>`;
- if(q.ctx)h+=`<div class="ctx">${esc(q.ctx)}</div>`;
- const t=esc(q.texto);
- if(q.tipo=='fill'){const [a,b]=t.split('______');h+=`<h3 id="qt" tabindex="-1">${a}<input id="fi" type="text" autocomplete="off" aria-label="Espacio en blanco: escribe tu respuesta">${b}</h3>`}
- else h+=`<h3 id="qt" tabindex="-1">${t}</h3>`;
- if(q.tipo=='mc')h+=`<div role="radiogroup" aria-labelledby="qt">`+q.opts.map((o,j)=>`<label class="op"><input type="radio" name="r" value="${j}"><b>${'ABCD'[j]}.</b> ${esc(o)}</label>`).join('')+`</div>`;
- if(q.tipo=='tf')h+=`<div role="radiogroup" aria-labelledby="qt"><label class="op"><input type="radio" name="r" value="1"><b>V.</b> Verdadero</label><label class="op"><input type="radio" name="r" value="0"><b>F.</b> Falso</label></div>`;
- if(q.tipo=='single')h+=`<input id="si" type="text" autocomplete="off" aria-labelledby="qt" placeholder="Escribe tu respuesta">`;
- if(q.tipo=='match')h+=q.pares.map((p,k)=>`<div class="par"><span id="m${k}">${esc(p[0])}</span><select data-k="${k}" aria-labelledby="m${k}"><option value="">— elige —</option>${q.opts.map((o,j)=>`<option value="${j}">${esc(o)}</option>`).join('')}</select></div>`).join('');
+ h+=`<div class="ctx"><b>Responde la pregunta ${S.i+1} de acuerdo con la siguiente información.</b><br>${esc(q.ctx)}`;
+ if(q.tabla)h+=`<div class="tw"><table><caption class="vh">Registros del archivo</caption><tr>${q.tabla.h.map(x=>`<th scope="col">${esc(x)}</th>`).join('')}</tr>${q.tabla.f.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+ if(q.items)h+=`<ol class="items">${q.items.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`;
+ if(q.rel)h+=`<p class="rel"><b>Afirmación:</b> ${esc(q.rel[0])}<br><b>PORQUE</b><br><b>Razón:</b> ${esc(q.rel[1])}</p>`;
+ h+=`</div><h3 id="qt" tabindex="-1">${esc(q.texto)}</h3><div role="radiogroup" aria-labelledby="qt">`+q.opts.map((o,j)=>`<label class="op"><input type="radio" name="r" value="${j}"><b>${'ABCD'[j]}.</b> ${esc(o)}</label>`).join('')+`</div>`;
  $('#q').innerHTML=h;$('#qt').focus();
  if(prefs.voz)hablar(textoVoz(q))}
-function leerRespuesta(q){
- if(q.tipo=='mc'||q.tipo=='tf'){const r=document.querySelector('input[name=r]:checked');return r?(q.tipo=='tf'?r.value=='1':+r.value):null}
- if(q.tipo=='match'){const r=[...document.querySelectorAll('#q select')].map(s=>s.value===''?null:+s.value);return r.every(x=>x===null)?null:r}
- const v=$(q.tipo=='fill'?'#fi':'#si').value.trim();return v===''?null:v}
+function leerRespuesta(q){const r=document.querySelector('input[name=r]:checked');return r?+r.value:null}
 function accion(){
  const q=S.qs[S.i];
  if(!S.hecho){
@@ -79,7 +72,7 @@ function accion(){
   if(r===null){const m='Elige o escribe una respuesta antes de comprobar.';$('#fb').innerHTML=`<div class="fb mal">${m}</div>`;anunciar(m);return}
   const s=Motor.evaluar(q,r);S.res.push({q,s});S.hecho=true;guardarProgreso();
   document.querySelectorAll('#q input,#q select').forEach(e=>e.disabled=true);
-  const ok=s==1,par=s>0&&s<1;
+  const ok=s==1,par=false;
   const msg=ok?'✓ Correcto.':par?'◐ Parcialmente correcto.':'✗ Incorrecto.';
   const cor=ok?'':`Respuesta correcta: ${Motor.correcta(q)}`;
   $('#fb').innerHTML=`<div class="fb ${ok?'ok':'mal'}">${msg} ${cor?`<br><b>${esc(cor)}</b>`:''}</div>`;
@@ -110,19 +103,19 @@ function pintaPerfil(){
 /* ---------- Eventos ---------- */
 $('#btn').onclick=accion;
 $('#oir').onclick=()=>{const q=S.qs[S.i];if(q)hablar(textoVoz(q))};
-$('#file').onchange=e=>{const f=e.target.files[0];if(f)cargar(()=>Lector.leer(f));e.target.value=''};
+$('#file').onchange=e=>{const f=e.target.files[0];if(f)cargar(p=>Lector.leer(f,p));e.target.value=''};
 const dz=$('#drop');
 dz.ondragover=e=>{e.preventDefault();dz.classList.add('on')};
 dz.ondragleave=()=>dz.classList.remove('on');
-dz.ondrop=e=>{e.preventDefault();dz.classList.remove('on');const f=e.dataTransfer.files[0];if(f)cargar(()=>Lector.leer(f))};
+dz.ondrop=e=>{e.preventDefault();dz.classList.remove('on');const f=e.dataTransfer.files[0];if(f)cargar(p=>Lector.leer(f,p))};
 dz.onkeydown=e=>{if(e.key=='Enter'||e.key==' '){e.preventDefault();$('#file').click()}};
 document.addEventListener('keydown',e=>{ // atajos de teclado en la prueba
  if($('#s3').hidden||e.ctrlKey||e.metaKey||e.altKey)return;
  const q=S.qs[S.i],k=e.key.toLowerCase(),tag=e.target.tagName;
  if(e.key=='Enter'&&tag!='BUTTON'&&tag!='SELECT'){e.preventDefault();accion();return}
- if(S.hecho||tag=='SELECT'||(tag=='INPUT'&&e.target.type=='text'))return;
+ if(S.hecho)return;
  let el=null;
- if(q.tipo=='mc'&&k.length==1&&'abcd'.includes(k))el=document.querySelector(`input[name=r][value="${'abcd'.indexOf(k)}"]`);
+ if(k.length==1&&'abcd'.includes(k))el=document.querySelector(`input[name=r][value="${'abcd'.indexOf(k)}"]`);
  if(q.tipo=='tf'&&(k=='v'||k=='f'))el=document.querySelector(`input[name=r][value="${k=='v'?1:0}"]`);
  if(el){el.checked=true;el.focus()}});
 
@@ -133,7 +126,7 @@ function continuar(g){
  if(S.i>=S.qs.length)pintaPerfil();else{show(3);pintaPregunta()}}
 aplicarPrefs();
 const g=leerLS(LS);
-if(g&&g.qs&&g.sc&&g.sc.length<g.qs.length){
+if(g&&g.qs&&g.sc&&g.sc.length<g.qs.length&&g.qs.every(q=>NOMBRES[q.tipo])){
  $('#reanudar').hidden=false;
  $('#reanudar').innerHTML=`<div class="ctx"><b>Tienes una prueba sin terminar</b> de ${esc(g.nombre)} (${esc(g.meta.archivo)}), pregunta ${g.sc.length+1} de ${g.qs.length}.<div class="row"><button type="button" id="cont">Continuar donde iba</button><button type="button" class="sec" id="desc">Descartar</button></div></div>`;
  $('#cont').onclick=()=>continuar(g);

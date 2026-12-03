@@ -36,7 +36,7 @@ const Analizador={
    else if(ne.length&&uniq.length<=Math.max(8,n*.5))rol='cat';
    const nm=nums.map(x=>Analizador.num(x));
    const c={nombre,i,tipo,rol,ne,top,uniq:uniq.length,vacios:n-ne.length,min:null,max:null,prom:null};
-   if(nm.length){c.min=Math.min(...nm);c.max=Math.max(...nm);c.prom=nm.reduce((a,b)=>a+b,0)/nm.length}
+   if(nm.length){let mn=Infinity,mx=-Infinity,sm=0;for(const x of nm){if(x<mn)mn=x;if(x>mx)mx=x;sm+=x}c.min=mn;c.max=mx;c.prom=sm/nm.length}
    c.detalle=tipo=='numérico'?`de ${c.min} a ${c.max} (promedio ${c.prom.toFixed(1)})`:tipo=='fecha'?`ej.: ${ne[0]}`:top.slice(0,3).map(t=>`${t[0]} (${t[1]})`).join(', ');
    return c});
   // tema por palabras clave
@@ -45,7 +45,7 @@ const Analizador={
   for(const [k,re] of Object.entries(this.TEMAS)){const m=(txt.match(re)||[]).length;if(m>max){max=m;tema=k}}
   const dups=n-new Set(T.data.map(r=>r.join('\u0001'))).size;
   const hall=[];
-  cols.filter(c=>c.vacios).forEach(c=>hall.push(`«${c.nombre}» tiene ${c.vacios} valores vacíos (${(c.vacios/n*100).toFixed(0)}%): hay que preguntar por qué faltan.`));
+  const cv=cols.filter(c=>c.vacios).sort((x,y)=>y.vacios-x.vacios);if(cv.length){const c=cv[0];hall.push(`${cv.length==1?'La columna':'Hay '+cv.length+' columnas con datos faltantes; la más afectada es'} «${c.nombre}», con ${c.vacios} valores vacíos (${(c.vacios/n*100).toFixed(0)}%): hay que preguntar por qué faltan.`)}
   if(dups)hall.push(`Hay ${dups} registros duplicados.`);
   cols.filter(c=>c.rol=='cat').slice(0,2).forEach(c=>hall.push(`En «${c.nombre}» el valor más frecuente es «${c.top[0][0]}» (${c.top[0][1]} de ${n}).`));
   cols.filter(c=>c.rol=='num').slice(0,2).forEach(c=>hall.push(`«${c.nombre}» va de ${c.min} a ${c.max}, con promedio ${c.prom.toFixed(1)}.`));

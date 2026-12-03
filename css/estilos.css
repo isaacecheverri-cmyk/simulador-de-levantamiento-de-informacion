@@ -70,3 +70,5 @@ body.sinanim *{transition:none!important;animation:none!important;scroll-behavio
 @media (max-width:600px){header{padding:32px 14px 22px}.card{border-radius:14px}main{padding-left:12px;padding-right:12px}#acc button{font-size:.85rem;padding:6px 9px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media print{header #acc,.skip,.row,#paso{display:none}body{background:#fff;color:#111}.card{box-shadow:none;border-color:#999;background:#fff}}
+
+.items{margin:.5rem 0 0 1.2rem}.items li{margin:.3rem 0}.rel{margin:.6rem 0 0}
