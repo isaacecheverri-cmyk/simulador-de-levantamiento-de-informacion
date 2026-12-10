@@ -36,18 +36,65 @@ async function cargar(fn){
 }
 function elegirHoja(k){const h=S.T.hojas[k];Object.assign(S.T,{head:h.head,data:h.data,hoja:k});S.P=Analizador.perfilar(S.T);S.meta={archivo:S.T.nombre,tema:S.P.tema};pintaInforme();$('#hoja').focus()}
 function pintaInforme(){
- const P=S.P,T=S.T,cat=P.cols.find(c=>c.rol=='cat'),k=r=>P.cols.filter(c=>c.rol==r).length;
- const estructura=[[k('num'),'numéricas'],[k('date'),'de fecha'],[k('cat'),'categóricas'],[k('id')+k('text'),'de texto o identificación']].filter(x=>x[0]).map(x=>`${x[0]} ${x[1]}`).join(', ');
- const hojas=T.hojas&&T.hojas.length>1?`<p class="mut"><label for="hoja">Hoja analizada:</label> <select id="hoja">${T.hojas.map((h,i)=>`<option value="${i}"${i==T.hoja?' selected':''}>${esc(h.nombre)} (${h.data.length} registros)</option>`).join('')}</select></p>`:'';
- let h=`<h2 id="t2">Informe ejecutivo</h2><p class="mut">Archivo: <b>${esc(T.nombre)}</b></p>${hojas}
- <div class="kpis"><div><b>${P.n}</b>registros</div><div><b>${P.cols.length}</b>variables</div><div><b>${P.dups}</b>duplicados</div><div><b>${P.cols.filter(c=>c.vacios).length}</b>columnas con vacíos</div></div>
- <p><b>Contexto temático detectado:</b> ${esc(P.tema)} <span class="mut">(estimado por palabras clave)</span></p>
- <p><b>Entidad principal:</b> ${P.entidad?'«'+esc(P.entidad.nombre)+'»':'no se encontró una columna identificadora'}</p>
- <p><b>Estructura de los datos:</b> ${P.cols.length} variables${estructura?': '+estructura:''}.</p>
- <h3>Hallazgos clave</h3><ul>${P.hall.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
- if(cat)h+=`<h3>Distribución de «${esc(cat.nombre)}»</h3>`+cat.top.slice(0,6).map(t=>`<div class="bar" role="img" aria-label="${esc(t[0])}: ${t[1]} registros"><span aria-hidden="true">${esc(t[0])}</span><i style="width:${t[1]/cat.top[0][1]*60}%"></i><em aria-hidden="true">${t[1]}</em></div>`).join('');
- h+=`<div class="row"><button type="button" id="go">Iniciar la prueba</button><button type="button" class="sec" id="otro">Cargar otro archivo</button></div>`;
- $('#s2').innerHTML=h;$('#go').onclick=iniciar;$('#otro').onclick=()=>show(1);const sel=$('#hoja');if(sel)sel.onchange=()=>elegirHoja(+sel.value)}
+ const P=S.P,T=S.T,cols=P.cols||[],n=P.n||0;
+ const fmt=v=>Number(v).toLocaleString('es-CO',{maximumFractionDigits:2});
+ const pct=(a,b)=>b?`${(a/b*100).toFixed(1)}%`:'0%';
+ const tipoNombre={num:'Numérica',date:'Fecha',cat:'Categórica',id:'Identificador',text:'Texto'};
+ const tipoDe=c=>tipoNombre[c.rol]||c.tipo||'Texto';
+ const tabla=(heads,rows,caption)=>`<div class="report-table-wrap"><table class="report-table"><caption>${esc(caption)}</caption><thead><tr>${heads.map(x=>`<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${heads.length}" class="empty-cell">No hay datos suficientes para este análisis.</td></tr>`}</tbody></table></div>`;
+ const donut=(items,total,label)=>{
+  if(!total)return `<div class="chart-empty">No hay datos suficientes para generar esta gráfica.</div>`;
+  const colors=['#8795ff','#55c6b0','#f2b866','#d58ce8','#72b8ed'];let offset=0;
+  const circles=items.map((it,i)=>{const v=Math.max(0,it.value),len=v/total*251.2,el=`<circle cx="110" cy="110" r="40" fill="none" stroke="${colors[i%colors.length]}" stroke-width="20" stroke-dasharray="${len} ${251.2-len}" stroke-dashoffset="${-offset}" transform="rotate(-90 110 110)"/>`;offset+=len;return el}).join('');
+  return `<div class="donut-layout"><svg class="donut-svg" viewBox="0 0 220 220" role="img" aria-label="${esc(label)}">${circles}<text x="110" y="105" text-anchor="middle" class="donut-total">${fmt(total)}</text><text x="110" y="126" text-anchor="middle" class="donut-sub">${esc(label)}</text></svg><ul class="chart-legend">${items.map((it,i)=>`<li><i style="background:${colors[i%colors.length]}"></i><span>${esc(it.label)}</span><b>${fmt(it.value)} · ${pct(it.value,total)}</b></li>`).join('')}</ul></div>`;
+ };
+ const barras=(items,label)=>{
+  if(!items.length)return `<div class="chart-empty">No hay datos suficientes para generar esta gráfica.</div>`;
+  const max=Math.max(1,...items.map(x=>x.value)),h=items.length*43+18;
+  return `<svg class="bar-chart-svg" viewBox="0 0 620 ${h}" role="img" aria-label="${esc(label)}">${items.map((it,i)=>{const y=i*43+8,w=350*it.value/max;return `<text x="0" y="${y+15}" class="chart-label">${esc(String(it.label).slice(0,26))}</text><rect x="205" y="${y}" width="350" height="19" rx="6" class="chart-track"/><rect x="205" y="${y}" width="${Math.max(it.value?3:0,w)}" height="19" rx="6" class="chart-bar"/><text x="565" y="${y+15}" class="chart-value">${fmt(it.value)}</text>`}).join('')}</svg>`;
+ };
+ const histograma=c=>{
+  const vals=c.ne.map(Analizador.num).filter(Number.isFinite);
+  if(!vals.length)return [];
+  let min=Infinity,max=-Infinity;for(const v of vals){if(v<min)min=v;if(v>max)max=v}const bins=5,step=(max-min)/bins||1;
+  const counts=Array(bins).fill(0);
+  vals.forEach(v=>counts[Math.min(bins-1,Math.floor((v-min)/step))]++);
+  return counts.map((value,i)=>({label:min===max?String(min):`${fmt(min+i*step)}–${fmt(i===bins-1?max:min+(i+1)*step)}`,value}));
+ };
+ const hojas=T.hojas&&T.hojas.length>1?`<p class="mut report-sheet"><label for="hoja">Hoja analizada:</label> <select id="hoja">${T.hojas.map((h,i)=>`<option value="${i}"${i==T.hoja?' selected':''}>${esc(h.nombre)} (${fmt(h.data.length)} registros)</option>`).join('')}</select></p>`:'';
+ const conteo={Numérica:cols.filter(c=>c.rol==='num').length,Fecha:cols.filter(c=>c.rol==='date').length,Categórica:cols.filter(c=>c.rol==='cat').length,Texto:cols.filter(c=>c.rol==='text').length,Identificador:cols.filter(c=>c.rol==='id').length};
+ const tipos=Object.entries(conteo).filter(x=>x[1]>0).map(([label,value])=>({label,value}));
+ const celdas=n*cols.length,vacios=cols.reduce((a,c)=>a+c.vacios,0),presentes=Math.max(0,celdas-vacios);
+ const categorica=cols.find(c=>c.rol==='cat'&&c.top.length);
+ const numerica=cols.find(c=>c.rol==='num'&&c.ne.length);
+ let graficoPatronTitulo='',graficoPatron='';
+ if(numerica){graficoPatronTitulo=`Distribución de «${numerica.nombre}»`;graficoPatron=barras(histograma(numerica),`Distribución de ${numerica.nombre} por intervalos`)}
+ else if(categorica){graficoPatronTitulo=`Frecuencia de «${categorica.nombre}»`;graficoPatron=barras(categorica.top.slice(0,7).map(x=>({label:x[0],value:x[1]})),`Frecuencia de ${categorica.nombre}`)}
+ else {graficoPatronTitulo='Valores únicos por variable';graficoPatron=barras(cols.slice().sort((a,b)=>b.uniq-a.uniq).slice(0,7).map(c=>({label:c.nombre,value:c.uniq})), 'Cantidad de valores únicos por variable')}
+ const diccionario=cols.map(c=>[esc(c.nombre),esc(tipoDe(c)),fmt(c.uniq),fmt(c.vacios)]);
+ const calidad=cols.slice().sort((a,b)=>b.vacios-a.vacios).map(c=>[esc(c.nombre),fmt(c.vacios),pct(c.vacios,n),fmt(c.ne.length)]);
+ const estadisticas=cols.map(c=>{
+  let detalle='';
+  if(c.rol==='num')detalle=`Mín. ${fmt(c.min)} · Máx. ${fmt(c.max)} · Prom. ${fmt(c.prom)}`;
+  else if(c.rol==='date')detalle=c.ne.length?`Ejemplo: ${esc(c.ne[0])}`:'Sin valores';
+  else if(c.top.length)detalle=`Más frecuente: ${esc(String(c.top[0][0]))} (${fmt(c.top[0][1])})`;
+  else detalle='Sin valores';
+  return [esc(c.nombre),esc(tipoDe(c)),detalle];
+ });
+ const contexto=`El análisis detectó la temática «${P.tema}». Esta clasificación es una estimación basada en nombres de columnas y contenido examinado; debe confirmarse con el contexto del archivo.`;
+ let h=`<div class="report-head"><div><p class="report-kicker">ANÁLISIS DEL CONJUNTO DE DATOS</p><h2 id="t2">Informe de análisis</h2><p class="mut">Archivo: <b>${esc(T.nombre)}</b></p></div><span class="report-tag">Informe automático</span></div>${hojas}
+ <div class="kpis report-kpis"><div><b>${fmt(n)}</b>Registros</div><div><b>${fmt(cols.length)}</b>Variables</div><div><b>${fmt(P.dups)}</b>Duplicados exactos</div><div><b>${fmt(cols.filter(c=>c.vacios>0).length)}</b>Variables con vacíos</div></div>
+ <div class="report-context"><b>Contexto detectado</b><p>${esc(contexto)}</p><p><b>Identificador detectado:</b> ${P.entidad?`«${esc(P.entidad.nombre)}» (candidato; conviene validar su significado).`:'No se identificó una columna claramente única.'}</p><p><b>Hallazgos iniciales:</b></p><ul>${(P.hall||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>
+ <div class="report-section-title"><span>01</span><div><h3>Estructura del conjunto de datos</h3><p>Composición de variables y descripción de cada campo.</p></div></div>
+ <div class="report-pair"><article class="report-panel"><h4>Gráfica · Tipos de variables</h4><p class="panel-note">Clasificación automática según los valores encontrados.</p>${donut(tipos,cols.length,'variables')}</article><article class="report-panel"><h4>Tabla · Diccionario de variables</h4><p class="panel-note">Tipo inferido, cantidad de valores distintos y vacíos.</p>${tabla(['Variable','Tipo','Únicos','Vacíos'],diccionario,'Diccionario de variables detectadas')}</article></div>
+ <div class="report-section-title"><span>02</span><div><h3>Calidad y completitud</h3><p>Revisión de valores presentes y campos que requieren validación.</p></div></div>
+ <div class="report-pair"><article class="report-panel"><h4>Gráfica · Completitud global</h4><p class="panel-note">Proporción de celdas con información y celdas vacías.</p>${donut([{label:'Con valor',value:presentes},{label:'Vacías',value:vacios}],celdas,'celdas')}</article><article class="report-panel"><h4>Tabla · Calidad por variable</h4><p class="panel-note">Los vacíos no se interpretan automáticamente como errores.</p>${tabla(['Variable','Vacíos','Porcentaje','Con valor'],calidad,'Indicadores de completitud por variable')}</article></div>
+ <div class="report-section-title"><span>03</span><div><h3>Distribución y estadísticas</h3><p>Patrones observables y resumen de las variables disponibles.</p></div></div>
+ <div class="report-pair"><article class="report-panel"><h4>Gráfica · ${esc(graficoPatronTitulo)}</h4><p class="panel-note">${numerica?'Valores agrupados en intervalos de igual amplitud.':categorica?'Categorías más frecuentes encontradas.':'Cantidad de valores distintos por variable.'}</p>${graficoPatron}</article><article class="report-panel"><h4>Tabla · Resumen estadístico</h4><p class="panel-note">Estadísticas numéricas o resumen de frecuencia según el tipo.</p>${tabla(['Variable','Tipo','Resumen'],estadisticas,'Resumen descriptivo por variable')}</article></div>
+ <div class="report-caveat"><b>Alcance del análisis:</b> los tipos, la temática y los identificadores son inferencias automáticas. Los datos por sí solos no confirman actores, procesos ni reglas de negocio; estos aspectos deben validarse durante el levantamiento de información.</div>
+ <div class="row report-actions"><button type="button" id="go">Iniciar la prueba</button><button type="button" class="sec" id="otro">Cargar otro archivo</button></div>`;
+ $('#s2').innerHTML=h;$('#go').onclick=iniciar;$('#otro').onclick=()=>show(1);const sel=$('#hoja');if(sel)sel.onchange=()=>elegirHoja(+sel.value)
+}
 
 /* ---------- Pantalla 3: prueba ---------- */
 function iniciar(){S.qs=Motor.generar(S.P);S.i=0;S.res=[];guardarProgreso();show(3);pintaPregunta()}
