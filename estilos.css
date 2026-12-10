@@ -72,3 +72,10 @@ body.sinanim *{transition:none!important;animation:none!important;scroll-behavio
 @media print{header #acc,.skip,.row,#paso{display:none}body{background:#fff;color:#111}.card{box-shadow:none;border-color:#999;background:#fff}}
 
 .items{margin:.5rem 0 0 1.2rem}.items li{margin:.3rem 0}.rel{margin:.6rem 0 0}
+
+/* Nuevos formatos de respuesta */
+#respuesta-libre{display:block;width:min(100%,420px);margin:10px 0 18px}
+.respuesta-libre{display:block;font-weight:700;margin-top:10px}
+.match-select{width:min(100%,520px);min-height:44px}
+.relaciones .par{align-items:center}
+.relaciones .par b{min-width:110px}

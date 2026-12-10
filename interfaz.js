@@ -21,7 +21,7 @@ function aplicarPrefs(){
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{prefs[b.dataset.p]=!prefs[b.dataset.p];aplicarPrefs();if(b.dataset.p=='voz'&&prefs.voz)hablar('Lectura en voz alta activada')});
 document.querySelectorAll('[data-tam]').forEach(b=>b.onclick=()=>{prefs.tam=Math.max(-1,Math.min(4,prefs.tam+Number(b.dataset.tam)));aplicarPrefs()});
 function hablar(t){if(!('speechSynthesis' in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='es-CO';speechSynthesis.speak(u)}
-const textoVoz=q=>[q.ctx,...(q.items||[]).map((x,k)=>`Afirmación ${k+1}: ${x}`),...(q.rel?['Afirmación: '+q.rel[0],'Porque','Razón: '+q.rel[1]]:[]),q.texto,...q.opts.map((o,j)=>`Opción ${'ABCD'[j]}: ${o}`)].join('. ');
+const textoVoz=q=>[q.ctx,...(q.items||[]).map((x,k)=>`Elemento ${k+1}: ${x}`),...(q.rel?['Afirmación: '+q.rel[0],'Porque','Razón: '+q.rel[1]]:[]),q.texto,...(q.opts||[]).map((o,j)=>`Opción ${'ABCD'[j]||j+1}: ${o}`)].join('. ');
 
 /* ---------- Pantalla 1 → 2: carga e informe ---------- */
 async function cargar(fn){
@@ -61,10 +61,25 @@ function pintaPregunta(){
  if(q.tabla)h+=`<div class="tw"><table><caption class="vh">Registros del archivo</caption><tr>${q.tabla.h.map(x=>`<th scope="col">${esc(x)}</th>`).join('')}</tr>${q.tabla.f.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table></div>`;
  if(q.items)h+=`<ol class="items">${q.items.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`;
  if(q.rel)h+=`<p class="rel"><b>Afirmación:</b> ${esc(q.rel[0])}<br><b>PORQUE</b><br><b>Razón:</b> ${esc(q.rel[1])}</p>`;
- h+=`</div><h3 id="qt" tabindex="-1">${esc(q.texto)}</h3><div role="radiogroup" aria-labelledby="qt">`+q.opts.map((o,j)=>`<label class="op"><input type="radio" name="r" value="${j}"><b>${'ABCD'[j]}.</b> ${esc(o)}</label>`).join('')+`</div>`;
+ h+=`</div><h3 id="qt" tabindex="-1">${esc(q.texto)}</h3>`;
+ if(q.tipo==='FILL'){
+  h+=`<label class="respuesta-libre" for="respuesta-libre">Tu respuesta</label><input id="respuesta-libre" type="text" autocomplete="off" placeholder="Escribe la respuesta">`;
+ }else if(q.tipo==='MATCH'){
+  h+=`<div class="relaciones">${q.items.map((item,i)=>`<label class="par"><b>${esc(item)}</b><select class="match-select" data-i="${i}"><option value="">Selecciona una definición</option>${q.opts.map((o,j)=>`<option value="${j}">${esc(o)}</option>`).join('')}</select></label>`).join('')}</div>`;
+ }else{
+  h+=`<div role="radiogroup" aria-labelledby="qt">`+q.opts.map((o,j)=>`<label class="op"><input type="radio" name="r" value="${j}"><b>${q.tipo==='TF'?'':('ABCD'[j]+'. ')}</b>${esc(o)}</label>`).join('')+`</div>`;
+ }
  $('#q').innerHTML=h;$('#qt').focus();
  if(prefs.voz)hablar(textoVoz(q))}
-function leerRespuesta(q){const r=document.querySelector('input[name=r]:checked');return r?+r.value:null}
+function leerRespuesta(q){
+ if(q.tipo==='FILL'){const e=$('#respuesta-libre');return e&&e.value.trim()!==''?e.value.trim():null}
+ if(q.tipo==='MATCH'){
+  const els=[...document.querySelectorAll('.match-select')];
+  if(els.length!==q.items.length||els.some(e=>e.value===''))return null;
+  return els.map(e=>+e.value)
+ }
+ const r=document.querySelector('input[name=r]:checked');return r?+r.value:null
+}
 function accion(){
  const q=S.qs[S.i];
  if(!S.hecho){

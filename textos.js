@@ -1,7 +1,7 @@
 /* ============================================================
    TEXTOS · nombres de modalidades y consejos del perfil (editable)
    ============================================================ */
-const NOMBRES={I:'Selección múltiple con única respuesta',IV:'Selección múltiple con múltiple respuesta',III:'Análisis de relaciones'};
+const NOMBRES={I:'Selección múltiple con única respuesta',IV:'Selección múltiple con múltiple respuesta',III:'Análisis de relaciones',TF:'Verdadero o falso',FILL:'Completar espacios',MATCH:'Relacionar conceptos'};
 const CONSEJOS={
  'Actores':'practica identificar quién crea, usa o aprueba cada dato (busca columnas de identificación, nombres o responsables).',
  'Reglas de negocio':'fíjate en las columnas con pocos valores distintos: casi siempre esconden reglas (estados, categorías, límites).',

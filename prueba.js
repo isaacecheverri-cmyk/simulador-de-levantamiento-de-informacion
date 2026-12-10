@@ -19,7 +19,18 @@ const falso=(name,txt)=>({name,text:async()=>txt,arrayBuffer:async()=>new ArrayB
   t(hojas.length>=1&&hojas[0].data.length>=1&&hojas.every(h=>h.head.every(x=>!/^Columna_\d+$/.test(x))),`${f}: ${hojas.length} hoja(s) con tabla, sin columnas fantasma`);
   for(const H of hojas){
    const P=Analizador.perfilar({nombre:f,head:H.head,data:H.data,avisos:[]});
-   let mal=0;for(let k=0;k<200;k++){const qs=Motor.generar(P);if(qs.length!=10||qs.some(q=>q.opts.length!=4||!(q.ans>=0&&q.ans<4)||!Motor.COMPS.includes(q.comp)))mal++}
+   let mal=0;for(let k=0;k<200;k++){
+    const qs=Motor.generar(P);
+    const valida=q=>{
+     if(!Motor.COMPS.includes(q.comp))return false;
+     if(['I','IV','III'].includes(q.tipo))return q.opts?.length===4&&Number.isInteger(q.ans)&&q.ans>=0&&q.ans<4;
+     if(q.tipo==='TF')return q.opts?.length===2&&(q.ans===0||q.ans===1);
+     if(q.tipo==='FILL')return typeof q.ans==='string'&&q.ans.length>0;
+     if(q.tipo==='MATCH')return q.items?.length===4&&q.opts?.length===4&&q.ans?.length===4;
+     return false;
+    };
+    if(qs.length!=10||qs.some(q=>!valida(q)))mal++;
+   }
    t(mal==0,`${f} · ${H.nombre}: 200 rondas, siempre 10 preguntas ICFES con 4 opciones (A–D)`);
    t(Motor.generar(P).every(q=>Motor.evaluar(q,q.ans)==1&&Motor.evaluar(q,(q.ans+1)%4)==0),`${f} · ${H.nombre}: la opción correcta puntúa 1 y las demás 0`)}}
  // RNF-04: rendimiento

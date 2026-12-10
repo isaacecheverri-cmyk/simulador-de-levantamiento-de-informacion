@@ -66,17 +66,78 @@ const Motor={
   const rel=comp=>{const g=uno((R[comp]||[]).map(g=>g()).filter(Boolean));if(!g)return null;const k=Math.floor(Math.random()*4),af=[g.aT,g.aT,g.aT,g.aF][k],ra=[g.rE,g.rN,g.rF,g.rD][k],M=s=>s[0].toUpperCase()+s.slice(1);
    return Q('III',comp,'Analiza la siguiente proposición, formada por una afirmación y una razón unidas por la palabra PORQUE.','Elige la opción que relaciona correctamente la afirmación y la razón.',{rel:[M(af)+'.',M(ra)+'.'],opts:this.OPREL,ans:k})};
   return {I,iv,rel}},
+ extra(P,comp,tipo){
+  const C=P.cols,n=P.n,by=r=>C.filter(c=>c.rol==r),f=c=>`«${c.nombre}»`;
+  if(tipo==='TF'){
+   const c=rnd(C),verdadera=Math.random()<.5;
+   const afirmaciones=[
+    [`El archivo contiene ${n} registros de datos.`,n===P.data.length],
+    [`El archivo contiene ${C.length} variables (columnas).`,C.length===P.cols.length],
+    [`La columna ${f(c)} tiene ${c.uniq} valores distintos.`,c.uniq===new Set(P.data.map(r=>r[c.i]).filter(x=>x!=='')).size],
+    [`La columna ${f(c)} es de tipo ${c.tipo}.`,true]
+   ];
+   const [base]=[rnd(afirmaciones)];
+   const esVerdadera=Math.random()<.5;
+   let enunciado=base[0],correcta=base[1];
+   if(!esVerdadera){
+    if(enunciado.includes(`${n} registros`)) enunciado=`El archivo contiene ${n+1} registros de datos.`;
+    else if(enunciado.includes(`${C.length} variables`)) enunciado=`El archivo contiene ${C.length+1} variables (columnas).`;
+    else if(enunciado.includes(`${c.uniq} valores`)) enunciado=`La columna ${f(c)} tiene ${c.uniq+1} valores distintos.`;
+    else enunciado=`La columna ${f(c)} es de tipo ${c.tipo==='texto'?'numérico':'texto'}.`;
+    correcta=false;
+   }
+   return {tipo:'TF',comp,ctx:'Analiza la información del archivo y determina si el enunciado coincide con los datos observados.',texto:enunciado,opts:['Falso','Verdadero'],ans:correcta?1:0};
+  }
+  if(tipo==='FILL'){
+   const candidatos=[
+    {texto:'El archivo contiene _____ registros de datos.',ans:String(n),ctx:'Completa el espacio con la cantidad total de filas de datos, sin contar el encabezado.'},
+    {texto:'El archivo contiene _____ variables o columnas.',ans:String(C.length),ctx:'Completa el espacio con la cantidad de columnas identificadas.'}
+   ];
+   const c=rnd(C);
+   candidatos.push({texto:`La columna ${f(c)} contiene _____ valores distintos.`,ans:String(c.uniq),ctx:'Completa el espacio con el número de valores diferentes encontrados en la columna indicada.'});
+   const q=rnd(candidatos);
+   return {tipo:'FILL',comp,ctx:q.ctx,texto:q.texto,ans:q.ans};
+  }
+  if(tipo==='MATCH'){
+   const pares=[
+    ['Actor','Persona, rol o sistema externo que interactúa con el sistema.'],
+    ['Regla de negocio','Condición o restricción que el sistema debe respetar.'],
+    ['Proceso','Conjunto ordenado de actividades que transforma o utiliza información.'],
+    ['Dato','Valor que describe una entidad, evento o característica.']
+   ];
+   const opciones=shuffle(pares.map(x=>x[1]));
+   return {tipo:'MATCH',comp,ctx:'Relaciona cada concepto del levantamiento de información con su definición. Selecciona una definición diferente para cada concepto.',texto:'Une los conceptos de la columna izquierda con la definición correcta.',items:pares.map(x=>x[0]),opts:opciones,ans:pares.map(x=>opciones.indexOf(x[1]))};
+  }
+  return null;
+ },
  generar(P){
   const g=this.gens(P),out=[];
-  for(const comp of this.COMPS){
-   const usados=new Set();let a=null;
+  const formatos=shuffle(['IV','III','TF','FILL','MATCH']);
+  for(let i=0;i<this.COMPS.length;i++){
+   const comp=this.COMPS[i];
+   let a=null;
    for(let t=0;t<30&&!a;t++)a=rnd(g.I[comp])();
-   if(!a)a=g.I.Procesos[2]();out.push(a);
-   const alt=shuffle([()=>g.iv(comp),()=>g.rel(comp)]);let b=null;
-   for(const fn of alt){b=fn();if(b)break}
-   for(let t=0;t<30&&!b;t++){const x=rnd(g.I[comp])();if(x&&x.texto!==a.texto)b=x}
-   out.push(b||a)}
-  return shuffle(out)},
- evaluar(q,r){return r===q.ans?1:0},
- correcta(q){return `${'ABCD'[q.ans]}. ${q.opts[q.ans]}`}
+   if(!a)a=g.I.Procesos[2]();
+   out.push(a);
+   let b=null;
+   if(formatos[i]==='TF'||formatos[i]==='FILL'||formatos[i]==='MATCH'){
+    b=this.extra(P,comp,formatos[i]);
+   }else{
+    b=formatos[i]==='IV'?g.iv(comp):g.rel(comp);
+    if(!b)b=this.extra(P,comp,'TF');
+   }
+   out.push(b);
+  }
+  return shuffle(out)
+ },
+ evaluar(q,r){
+  if(q.tipo==='FILL')return eq(r,q.ans)?1:0;
+  if(q.tipo==='MATCH')return Array.isArray(r)&&r.length===q.ans.length&&r.every((v,i)=>v===q.ans[i])?1:0;
+  return r===q.ans?1:0
+ },
+ correcta(q){
+  if(q.tipo==='FILL')return q.ans;
+  if(q.tipo==='MATCH')return q.items.map((x,i)=>`${x} → ${q.opts[q.ans[i]]}`).join(' | ');
+  return `${q.tipo==='TF'?(q.ans?'Verdadero':'Falso'):`${'ABCD'[q.ans]}. ${q.opts[q.ans]}`}`
+ }
 };
