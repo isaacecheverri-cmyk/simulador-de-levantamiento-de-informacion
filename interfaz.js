@@ -184,106 +184,134 @@ document.addEventListener('keydown',e=>{ // atajos de teclado en la prueba
  if(q.tipo=='tf'&&(k=='v'||k=='f'))el=document.querySelector(`input[name=r][value="${k=='v'?1:0}"]`);
  if(el){el.checked=true;el.focus()}});
 
-/* ---------- Reinicio obligatorio al abandonar la pestaña o página ---------- */
 
-/* ---------- Bloqueo y reinicio al abandonar la pestaña ---------- */
+/* ---------- Bloqueo obligatorio al perder visibilidad o foco ---------- */
 S.reinicioPendiente = false;
+let reinicioEnCurso = false;
 
-function rondaNuevaDistinta(anterior) {
-    const firma = q => JSON.stringify([
-        q.tipo, q.comp, q.texto, q.ctx,
-        q.opts || [], q.items || [], q.rel || []
-    ]);
+function firmaPregunta(q) {
+ return JSON.stringify([
+  q.tipo, q.comp, q.texto, q.ctx,
+  q.opts || [], q.items || [], q.rel || [], q.tabla || null
+ ]);
+}
 
-    const anteriores = new Set((anterior || []).map(firma));
-    let nueva = Motor.generar(S.P);
-    let intentos = 0;
+function generarPreguntasNuevas() {
+ const anteriores = new Set((S.qs || []).map(firmaPregunta));
+ let ronda = Motor.generar(S.P);
+ let intentos = 0;
 
-    while (
-        nueva.length &&
-        nueva.some(q => anteriores.has(firma(q))) &&
-        intentos < 30
-    ) {
-        nueva = Motor.generar(S.P);
-        intentos++;
-    }
-
-    return nueva;
+ while (
+  ronda.some(q => anteriores.has(firmaPregunta(q))) &&
+  intentos < 50
+ ) {
+  ronda = Motor.generar(S.P);
+  intentos++;
+ }
+ return ronda;
 }
 
 function bloquearEvaluacion() {
-    if (
-        $('#s3').hidden ||
-        !S.P ||
-        !S.qs.length ||
-        S.reinicioPendiente
-    ) return;
+ if (
+  !S.qs.length ||
+  !S.P ||
+  $('#s3').hidden ||
+  S.reinicioPendiente ||
+  reinicioEnCurso
+ ) return;
 
-    S.reinicioPendiente = true;
+ S.reinicioPendiente = true;
 
-    // Invalidar las respuestas de la ronda anterior.
-    S.res = [];
-    S.i = 0;
-    S.hecho = false;
+ // Invalidar inmediatamente la evaluación anterior.
+ S.res = [];
+ S.i = 0;
+ S.hecho = false;
 
-    // Eliminar el progreso anterior.
-    borrarLS(LS);
-    guardarSesion();
+ // Conservar el documento y las preguntas anteriores,
+ // pero eliminar las respuestas guardadas.
+ guardar(LS, {
+  nombre: S.nombre,
+  meta: S.meta,
+  qs: S.qs,
+  sc: []
+ });
 
-    if ('speechSynthesis' in window) {
-        speechSynthesis.cancel();
-    }
+ try {
+  sessionStorage.setItem(SS, JSON.stringify({
+   activa: true,
+   bloqueada: true,
+   nombre: S.nombre,
+   T: S.T,
+   meta: S.meta
+  }));
+ } catch (e) {}
+
+ if ('speechSynthesis' in window) {
+  speechSynthesis.cancel();
+ }
 }
 
 function reactivarEvaluacion() {
-    if (!S.reinicioPendiente || $('#s3').hidden) return;
+ if (
+  !S.reinicioPendiente ||
+  document.visibilityState !== 'visible' ||
+  !document.hasFocus() ||
+  reinicioEnCurso
+ ) return;
 
-    const anteriores = S.qs;
+ reinicioEnCurso = true;
 
-    // Crear una ronda nueva con el mismo documento.
-    S.qs = rondaNuevaDistinta(anteriores);
+ try {
+  // Utilizar el mismo archivo ya cargado.
+  S.qs = generarPreguntasNuevas();
 
-    S.i = 0;
-    S.res = [];
-    S.hecho = false;
-    S.reinicioPendiente = false;
+  S.i = 0;
+  S.res = [];
+  S.hecho = false;
+  S.reinicioPendiente = false;
 
-    guardarProgreso();
-    guardarSesion();
+  guardarProgreso();
+  guardarSesion();
 
-    show(3);
-    pintaPregunta();
+  show(3);
+  pintaPregunta();
 
-    $('#fb').innerHTML =
-        '<div class="fb mal">' +
-        'La evaluación se bloqueó al cambiar de pestaña. ' +
-        'Se inició una ronda nueva desde la pregunta 1 ' +
-        'con el mismo documento. Las respuestas anteriores ' +
-        'fueron descartadas.' +
-        '</div>';
+  $('#fb').innerHTML =
+   '<div class="fb mal">' +
+   'La evaluación se bloqueó al salir o cambiar de pestaña. ' +
+   'Se descartó la ronda anterior y se generaron preguntas ' +
+   'nuevas utilizando el mismo documento.' +
+   '</div>';
 
-    anunciar('Evaluación reiniciada desde la pregunta 1.');
+  anunciar(
+   'Evaluación reiniciada desde la pregunta 1 con preguntas nuevas.'
+  );
+
+ } catch (e) {
+  S.reinicioPendiente = true;
+  console.error('Error al reiniciar la evaluación:', e);
+ } finally {
+  reinicioEnCurso = false;
+ }
 }
 
-// Evento principal: detectar cuando la pestaña deja de estar visible.
+// Cambio de pestaña, minimización y pérdida de visibilidad.
 document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') {
-        bloquearEvaluacion();
-    } else {
-        reactivarEvaluacion();
-    }
+ if (document.visibilityState === 'hidden') {
+  bloquearEvaluacion();
+ } else {
+  reactivarEvaluacion();
+ }
 });
 
-// Mecanismos adicionales para detectar cambios de foco.
+// Pérdida y recuperación del foco de la ventana.
 window.addEventListener('blur', bloquearEvaluacion);
 window.addEventListener('focus', reactivarEvaluacion);
 
-// Detectar salida y regreso mediante navegación.
+// Navegación fuera de la página y regreso.
 window.addEventListener('pagehide', bloquearEvaluacion);
 window.addEventListener('pageshow', reactivarEvaluacion);
 
-
-/* ---------- Recuperación de la misma carga dentro de esta pestaña ---------- */
 function continuar(g){
  S.nombre=g.nombre;$('#nombre').value=g.nombre;S.meta=g.meta;S.qs=g.qs;
  S.res=g.sc.map((s,k)=>({q:g.qs[k],s}));S.i=S.res.length;
