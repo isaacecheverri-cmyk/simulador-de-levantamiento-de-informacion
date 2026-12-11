@@ -100,7 +100,36 @@ function pintaInforme(){
 }
 
 /* ---------- Pantalla 3: prueba ---------- */
-function iniciar(){S.qs=Motor.generar(S.P);S.i=0;S.res=[];S.hecho=false;S.reinicioPendiente=false;guardarSesion();guardarProgreso();show(3);pintaPregunta()}
+function iniciar(){
+ try {
+  if(!S.P){
+   throw new Error('No se encontró el archivo analizado.');
+  }
+
+  // Generar una ronda procurando evitar preguntas anteriores.
+  const nuevas = generarPreguntasNuevas();
+
+  if(!nuevas || nuevas.length === 0){
+   throw new Error('No se pudieron generar preguntas nuevas.');
+  }
+
+  S.qs = nuevas;
+  S.i = 0;
+  S.res = [];
+  S.hecho = false;
+  S.reinicioPendiente = false;
+
+  guardarSesion();
+  guardarProgreso();
+
+  show(3);
+  pintaPregunta();
+
+ } catch(e) {
+  console.error('Error al iniciar otra ronda:', e);
+  alert('No se pudo iniciar otra ronda: ' + (e.message || e));
+ }
+}
 const guardarProgreso=()=>guardar(LS,{nombre:S.nombre,meta:S.meta,qs:S.qs,sc:S.res.map(r=>r.s)});
 function pintaPregunta(){
  const q=S.qs[S.i];S.hecho=false;window.speechSynthesis&&speechSynthesis.cancel();
