@@ -2,11 +2,14 @@
    INTERFAZ · pantallas, eventos, accesibilidad y progreso guardado
    Es el único archivo que toca la página. Usa Lector, Analizador y Motor.
    ============================================================ */
-const LS='sentido.progreso',LP='sentido.prefs';
+const LS='sentido.progreso',LP='sentido.prefs',SS='sentido.sesion';
 const S={T:null,P:null,meta:null,nombre:'',qs:[],i:0,res:[],hecho:false};
 const guardar=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const leerLS=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
 const borrarLS=k=>{try{localStorage.removeItem(k)}catch(e){}};
+const guardarSesion=()=>{try{sessionStorage.setItem(SS,JSON.stringify({activa:true,nombre:S.nombre,T:S.T,meta:S.meta}));return true}catch(e){return false}};
+const leerSesion=()=>{try{return JSON.parse(sessionStorage.getItem(SS))}catch(e){return null}};
+const borrarSesion=()=>{try{sessionStorage.removeItem(SS)}catch(e){}};
 const anunciar=t=>{const v=$('#vivo');v.textContent='';setTimeout(()=>{v.textContent=t},60)};
 const error=m=>{const e=$('#err');e.textContent=m?m:'';e.hidden=!m};
 function show(n){[1,2,3,4].forEach(k=>$('#s'+k).hidden=k!=n);$('#paso').textContent=`Paso ${n} de 4`;window.scrollTo(0,0);const h=$('#s'+n+' h2');h.tabIndex=-1;h.focus()}
@@ -27,7 +30,7 @@ const textoVoz=q=>[q.ctx,...(q.items||[]).map((x,k)=>`Elemento ${k+1}: ${x}`),..
 async function cargar(fn){
  const nom=$('#nombre').value.trim();
  if(!nom){error('Escribe tu nombre antes de cargar el archivo.');$('#nombre').focus();return}
- S.nombre=nom;error('');
+ S.nombre=nom;error('');borrarSesion();borrarLS(LS);
  try{
   const L=$('#leyendo');L.hidden=false;L.textContent='Leyendo el archivo…';
   S.T=await fn(t=>{L.textContent=t});L.hidden=true;S.P=Analizador.perfilar(S.T);S.meta={archivo:S.T.nombre,tema:S.P.tema};
@@ -85,7 +88,7 @@ function pintaInforme(){
  let h=`<div class="report-head"><div><p class="report-kicker">ANÁLISIS DEL CONJUNTO DE DATOS</p><h2 id="t2">Informe de análisis</h2><p class="mut">Archivo: <b>${esc(T.nombre)}</b></p></div><span class="report-tag">Informe automático</span></div>${hojas}
  <div class="kpis report-kpis"><div><b>${fmt(n)}</b>Registros</div><div><b>${fmt(cols.length)}</b>Variables</div><div><b>${fmt(P.dups)}</b>Duplicados exactos</div><div><b>${fmt(cols.filter(c=>c.vacios>0).length)}</b>Variables con vacíos</div></div>
  <div class="report-context"><b>Contexto detectado</b><p>${esc(contexto)}</p><p><b>Identificador detectado:</b> ${P.entidad?`«${esc(P.entidad.nombre)}» (candidato; conviene validar su significado).`:'No se identificó una columna claramente única.'}</p><p><b>Hallazgos iniciales:</b></p><ul>${(P.hall||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>
- <div class="report-section-title"><span>01</span><div><h3>Estructura del conjunto de datos</h3><p>Composición de variables y descripción de cada campo.</p></div></div>
+  <div class="report-section-title"><span>01</span><div><h3>Estructura del conjunto de datos</h3><p>Composición de variables y descripción de cada campo.</p></div></div>
  <div class="report-pair"><article class="report-panel"><h4>Gráfica · Tipos de variables</h4><p class="panel-note">Clasificación automática según los valores encontrados.</p>${donut(tipos,cols.length,'variables')}</article><article class="report-panel"><h4>Tabla · Diccionario de variables</h4><p class="panel-note">Tipo inferido, cantidad de valores distintos y vacíos.</p>${tabla(['Variable','Tipo','Únicos','Vacíos'],diccionario,'Diccionario de variables detectadas')}</article></div>
  <div class="report-section-title"><span>02</span><div><h3>Calidad y completitud</h3><p>Revisión de valores presentes y campos que requieren validación.</p></div></div>
  <div class="report-pair"><article class="report-panel"><h4>Gráfica · Completitud global</h4><p class="panel-note">Proporción de celdas con información y celdas vacías.</p>${donut([{label:'Con valor',value:presentes},{label:'Vacías',value:vacios}],celdas,'celdas')}</article><article class="report-panel"><h4>Tabla · Calidad por variable</h4><p class="panel-note">Los vacíos no se interpretan automáticamente como errores.</p>${tabla(['Variable','Vacíos','Porcentaje','Con valor'],calidad,'Indicadores de completitud por variable')}</article></div>
@@ -97,7 +100,7 @@ function pintaInforme(){
 }
 
 /* ---------- Pantalla 3: prueba ---------- */
-function iniciar(){S.qs=Motor.generar(S.P);S.i=0;S.res=[];guardarProgreso();show(3);pintaPregunta()}
+function iniciar(){S.qs=Motor.generar(S.P);S.i=0;S.res=[];S.hecho=false;S.reinicioPendiente=false;guardarSesion();guardarProgreso();show(3);pintaPregunta()}
 const guardarProgreso=()=>guardar(LS,{nombre:S.nombre,meta:S.meta,qs:S.qs,sc:S.res.map(r=>r.s)});
 function pintaPregunta(){
  const q=S.qs[S.i];S.hecho=false;window.speechSynthesis&&speechSynthesis.cancel();
@@ -145,7 +148,7 @@ function accion(){
 
 /* ---------- Pantalla 4: perfil ---------- */
 function pintaPerfil(){
- borrarLS(LS);
+ borrarLS(LS);borrarSesion();S.reinicioPendiente=false;
  const comp={};S.res.forEach(r=>{const c=comp[r.q.comp]??={s:0,n:0};c.s+=r.s;c.n++});
  const pct=S.res.reduce((a,r)=>a+r.s,0)/S.res.length*100;
  const nivel=pct>=85?'Analista experto':pct>=65?'Analista en ascenso':pct>=40?'Analista en formación':'Analista en entrenamiento';
@@ -181,15 +184,51 @@ document.addEventListener('keydown',e=>{ // atajos de teclado en la prueba
  if(q.tipo=='tf'&&(k=='v'||k=='f'))el=document.querySelector(`input[name=r][value="${k=='v'?1:0}"]`);
  if(el){el.checked=true;el.focus()}});
 
-/* ---------- Progreso guardado: continuar donde ibas ---------- */
+/* ---------- Reinicio obligatorio al abandonar la pestaña o página ---------- */
+S.reinicioPendiente=false;
+function generarRondaDistinta(anterior){
+ const firmas=new Set((anterior||[]).map(q=>JSON.stringify(q)));
+ let nueva=Motor.generar(S.P),intentos=0;
+ while(nueva.some(q=>firmas.has(JSON.stringify(q)))&&intentos<100){nueva=Motor.generar(S.P);intentos++}
+ return nueva;
+}
+function reiniciarPorSalida(){
+ if($('#s3').hidden||!S.P||!S.qs.length||S.reinicioPendiente)return;
+ S.reinicioPendiente=true;
+ // Se conserva el conjunto de datos ya leído; se invalida toda la ronda anterior.
+ S.qs=generarRondaDistinta(S.qs);S.i=0;S.res=[];S.hecho=false;
+ guardarSesion();guardarProgreso();
+ if(window.speechSynthesis&&speechSynthesis.cancel)speechSynthesis.cancel();
+}
+function mostrarReinicio(){
+ if(!S.reinicioPendiente||$('#s3').hidden)return;
+ S.reinicioPendiente=false;show(3);pintaPregunta();
+ $('#fb').innerHTML='<div class="fb mal">La prueba anterior se bloqueó porque saliste de esta página. Se generó una evaluación nueva desde la pregunta 1, utilizando el mismo archivo. Tus respuestas anteriores ya no cuentan.</div>';
+ anunciar('La evaluación se reinició desde la pregunta 1 con preguntas nuevas y el mismo archivo.');
+}
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState==='hidden')reiniciarPorSalida();
+ else mostrarReinicio();
+});
+window.addEventListener('pagehide',reiniciarPorSalida);
+window.addEventListener('pageshow',()=>mostrarReinicio());
+
+/* ---------- Recuperación de la misma carga dentro de esta pestaña ---------- */
 function continuar(g){
  S.nombre=g.nombre;$('#nombre').value=g.nombre;S.meta=g.meta;S.qs=g.qs;
  S.res=g.sc.map((s,k)=>({q:g.qs[k],s}));S.i=S.res.length;
  if(S.i>=S.qs.length)pintaPerfil();else{show(3);pintaPregunta()}}
 aplicarPrefs();
-const g=leerLS(LS);
-if(g&&g.qs&&g.sc&&g.sc.length<g.qs.length&&g.qs.every(q=>NOMBRES[q.tipo])){
+const g=leerLS(LS),sesion=leerSesion();
+if(sesion&&sesion.activa&&sesion.T&&g&&g.qs&&g.qs.every(q=>NOMBRES[q.tipo])){
+ // Si hubo navegación real y el documento se volvió a cargar, restauramos el archivo procesado.
+ S.T=sesion.T;S.P=Analizador.perfilar(S.T);S.nombre=sesion.nombre||g.nombre;S.meta=sesion.meta||g.meta;
+ $('#nombre').value=S.nombre;S.qs=g.qs;S.i=0;S.res=[];S.hecho=false;
+ show(3);pintaPregunta();
+ $('#fb').innerHTML='<div class="fb mal">La prueba anterior se bloqueó al salir de esta página. Esta es una ronda nueva desde la pregunta 1, con preguntas diferentes y el mismo archivo cargado. No necesitas subirlo otra vez.</div>';
+ anunciar('Evaluación reiniciada. Se conservó el archivo y se generaron preguntas nuevas.');
+}else if(g&&g.qs&&g.sc&&g.sc.length<g.qs.length&&g.qs.every(q=>NOMBRES[q.tipo])){
  $('#reanudar').hidden=false;
  $('#reanudar').innerHTML=`<div class="ctx"><b>Tienes una prueba sin terminar</b> de ${esc(g.nombre)} (${esc(g.meta.archivo)}), pregunta ${g.sc.length+1} de ${g.qs.length}.<div class="row"><button type="button" id="cont">Continuar donde iba</button><button type="button" class="sec" id="desc">Descartar</button></div></div>`;
  $('#cont').onclick=()=>continuar(g);
- $('#desc').onclick=()=>{borrarLS(LS);$('#reanudar').hidden=true;$('#nombre').focus()}}
+ $('#desc').onclick=()=>{borrarLS(LS);borrarSesion();$('#reanudar').hidden=true;$('#nombre').focus()}}
