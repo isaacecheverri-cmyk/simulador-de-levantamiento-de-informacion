@@ -185,33 +185,103 @@ document.addEventListener('keydown',e=>{ // atajos de teclado en la prueba
  if(el){el.checked=true;el.focus()}});
 
 /* ---------- Reinicio obligatorio al abandonar la pestaña o página ---------- */
-S.reinicioPendiente=false;
-function generarRondaDistinta(anterior){
- const firmas=new Set((anterior||[]).map(q=>JSON.stringify(q)));
- let nueva=Motor.generar(S.P),intentos=0;
- while(nueva.some(q=>firmas.has(JSON.stringify(q)))&&intentos<100){nueva=Motor.generar(S.P);intentos++}
- return nueva;
+
+/* ---------- Bloqueo y reinicio al abandonar la pestaña ---------- */
+S.reinicioPendiente = false;
+
+function rondaNuevaDistinta(anterior) {
+    const firma = q => JSON.stringify([
+        q.tipo, q.comp, q.texto, q.ctx,
+        q.opts || [], q.items || [], q.rel || []
+    ]);
+
+    const anteriores = new Set((anterior || []).map(firma));
+    let nueva = Motor.generar(S.P);
+    let intentos = 0;
+
+    while (
+        nueva.length &&
+        nueva.some(q => anteriores.has(firma(q))) &&
+        intentos < 30
+    ) {
+        nueva = Motor.generar(S.P);
+        intentos++;
+    }
+
+    return nueva;
 }
-function reiniciarPorSalida(){
- if($('#s3').hidden||!S.P||!S.qs.length||S.reinicioPendiente)return;
- S.reinicioPendiente=true;
- // Se conserva el conjunto de datos ya leído; se invalida toda la ronda anterior.
- S.qs=generarRondaDistinta(S.qs);S.i=0;S.res=[];S.hecho=false;
- guardarSesion();guardarProgreso();
- if(window.speechSynthesis&&speechSynthesis.cancel)speechSynthesis.cancel();
+
+function bloquearEvaluacion() {
+    if (
+        $('#s3').hidden ||
+        !S.P ||
+        !S.qs.length ||
+        S.reinicioPendiente
+    ) return;
+
+    S.reinicioPendiente = true;
+
+    // Invalidar las respuestas de la ronda anterior.
+    S.res = [];
+    S.i = 0;
+    S.hecho = false;
+
+    // Eliminar el progreso anterior.
+    borrarLS(LS);
+    guardarSesion();
+
+    if ('speechSynthesis' in window) {
+        speechSynthesis.cancel();
+    }
 }
-function mostrarReinicio(){
- if(!S.reinicioPendiente||$('#s3').hidden)return;
- S.reinicioPendiente=false;show(3);pintaPregunta();
- $('#fb').innerHTML='<div class="fb mal">La prueba anterior se bloqueó porque saliste de esta página. Se generó una evaluación nueva desde la pregunta 1, utilizando el mismo archivo. Tus respuestas anteriores ya no cuentan.</div>';
- anunciar('La evaluación se reinició desde la pregunta 1 con preguntas nuevas y el mismo archivo.');
+
+function reactivarEvaluacion() {
+    if (!S.reinicioPendiente || $('#s3').hidden) return;
+
+    const anteriores = S.qs;
+
+    // Crear una ronda nueva con el mismo documento.
+    S.qs = rondaNuevaDistinta(anteriores);
+
+    S.i = 0;
+    S.res = [];
+    S.hecho = false;
+    S.reinicioPendiente = false;
+
+    guardarProgreso();
+    guardarSesion();
+
+    show(3);
+    pintaPregunta();
+
+    $('#fb').innerHTML =
+        '<div class="fb mal">' +
+        'La evaluación se bloqueó al cambiar de pestaña. ' +
+        'Se inició una ronda nueva desde la pregunta 1 ' +
+        'con el mismo documento. Las respuestas anteriores ' +
+        'fueron descartadas.' +
+        '</div>';
+
+    anunciar('Evaluación reiniciada desde la pregunta 1.');
 }
-document.addEventListener('visibilitychange',()=>{
- if(document.visibilityState==='hidden')reiniciarPorSalida();
- else mostrarReinicio();
+
+// Evento principal: detectar cuando la pestaña deja de estar visible.
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+        bloquearEvaluacion();
+    } else {
+        reactivarEvaluacion();
+    }
 });
-window.addEventListener('pagehide',reiniciarPorSalida);
-window.addEventListener('pageshow',()=>mostrarReinicio());
+
+// Mecanismos adicionales para detectar cambios de foco.
+window.addEventListener('blur', bloquearEvaluacion);
+window.addEventListener('focus', reactivarEvaluacion);
+
+// Detectar salida y regreso mediante navegación.
+window.addEventListener('pagehide', bloquearEvaluacion);
+window.addEventListener('pageshow', reactivarEvaluacion);
+
 
 /* ---------- Recuperación de la misma carga dentro de esta pestaña ---------- */
 function continuar(g){
